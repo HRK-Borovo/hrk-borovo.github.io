@@ -76,6 +76,11 @@ nav.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
 .quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .quick button{min-height:36px;font-size:14px}
 .hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+.resets{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.rst{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--mute);font-size:14px}
+.rst:hover{color:var(--ink)}
+.rst.armed{border-color:var(--loss);color:#fff;background:var(--loss)}
+.rst:disabled{opacity:.5;cursor:default}
 </style>
 
 <div class="wrap"><div id="status" role="status">Učitavanje…</div></div>
@@ -224,6 +229,10 @@ footer a{color:inherit}
       </form>
       <div class="quick" id="quick"></div>
       <p class="hint">ID je broj iz adrese natjecanja na hrs.hr. Popis se pamti u ovom pregledniku.</p>
+      <div class="resets">
+        <button type="button" id="resetGk" class="rst">Ukloni ručne oznake vratara</button>
+        <button type="button" id="resetAll" class="rst">Vrati sve postavke na zadano</button>
+      </div>
     </div>
   </div>
 </section>
@@ -1004,6 +1013,9 @@ function render(){
 function renderSettings(){
   $('#club').value = cfg.club;
   $('#title').value = cfg.title || DEF.title;
+  const ng = (cfg.gk || []).length;
+  $('#resetGk').textContent = ng ? `Ukloni ručne oznake vratara (${ng})` : 'Nema ručnih oznaka vratara';
+  $('#resetGk').disabled = !ng;
   $('#compList').innerHTML = cfg.comps.map((id, i) => `<li><span>${esc(compName(id))} <small style="color:var(--mute)">· ID ${esc(id)}</small></span>
     <button type="button" class="up" data-i="${i}" aria-label="Pomakni gore" ${i ? '' : 'disabled'}>↑</button>
     <button type="button" class="rm" data-i="${i}" aria-label="Ukloni">Ukloni</button></li>`).join('') || '<li class="empty">Nema natjecanja.</li>';
@@ -1086,6 +1098,20 @@ setInterval(async () => {
 }, 60000);
 $('#openSet').addEventListener('click', () => { const el = $('#settings'), open = el.hidden; el.hidden = !open; $('#openSet').setAttribute('aria-expanded', open); if (open){ renderSettings(); el.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'start'}); } });
 $('#club').addEventListener('input', e => { cfg.club = e.target.value || DEF.club; save(); render(); });
+// reset: prvi klik naoruža gumb, drugi u roku 4 s izvrši
+function armed(btn, label, action){
+  if (btn.classList.contains('armed')){ clearTimeout(btn._t); btn.classList.remove('armed'); action(); return; }
+  btn._orig = btn.textContent; btn.textContent = label; btn.classList.add('armed');
+  btn._t = setTimeout(() => { btn.classList.remove('armed'); btn.textContent = btn._orig; }, 4000);
+}
+$('#resetGk').addEventListener('click', e => armed(e.currentTarget, 'Klikni ponovo za potvrdu', () => { cfg.gk = []; save(); renderSettings(); render(); }));
+$('#resetAll').addEventListener('click', e => armed(e.currentTarget, 'Klikni ponovo – vraća natjecanja, nazive i oznake', () => {
+  try { localStorage.removeItem(LS); } catch(_){}
+  cfg = structuredClone(DEF); sub = {}; view = 'pregled';
+  try { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])(natjecanja|klub)=[^&]*&?/g, '$1').replace(/[?&]$/, '')); } catch(_){}
+  e.currentTarget.textContent = 'Vrati sve postavke na zadano';
+  renderSettings(); render(); loadAll();
+}));
 $('#title').addEventListener('input', e => { cfg.title = e.target.value; save(); render(); });
 $('#compList').addEventListener('click', e => {
   const rm = e.target.closest('.rm'), up = e.target.closest('.up');
