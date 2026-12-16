@@ -133,6 +133,12 @@ tr.me td:first-child{box-shadow:inset 4px 0 var(--acc)}
 .bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .ptab td,.ptab th{padding:7px 5px;font-variant-numeric:tabular-nums}
 .ptab th.srt:hover{color:var(--ink)}
+.gk{display:inline-grid;place-items:center;vertical-align:middle;color:var(--acc);margin-left:4px}
+.gk .glv{width:16px;height:16px;fill:currentColor}
+button.gkt{width:28px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--line);cursor:pointer}
+button.gkt:hover{color:var(--mute);background:var(--bg)}
+button.gkt.on{color:var(--acc)}
+@media (hover:hover){button.gkt:not(.on){opacity:0}tr:hover button.gkt,button.gkt:focus-visible{opacity:1}}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .fact{border-left:4px solid var(--line);padding:4px 0 4px 12px}
 .fact small{display:block;color:var(--mute);font-size:13px}
@@ -538,6 +544,16 @@ const SCOLS = [
   ['iz7','Izb. 7m','Izboreni sedmerci'], ['sk7','Skr. 7m','Skrivljeni sedmerci'], ['iz2','Izb. 2\'','Izborena isključenja'],
   ['isk','2 min','Isključenja'], ['zut','Žuti','Žuti kartoni'], ['crv','Crveni','Crveni kartoni']
 ];
+// vratar: HRS oznaka (re "2") ili ručna oznaka korisnika (cfg.gk = ID-jevi igrača)
+const GLOVE = '<svg class="glv" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 22v-2.2l-3.6-5.3a1.6 1.6 0 0 1 2.6-1.9l1.7 2.2V5.2a1.5 1.5 0 0 1 3 0V11V3.6a1.5 1.5 0 0 1 3 0V11V4.8a1.5 1.5 0 0 1 3 0V11V7.2a1.5 1.5 0 0 1 3 0v7.3c0 3.1-1.7 5.2-4 5.9V22z"/></svg>';
+const manualGk = id => (cfg.gk || []).includes(Number(id));
+const isGk = (p, id) => p.re === '2' || manualGk(id ?? p.ig ?? p.igrac);
+function gkMark(p, id, canToggle){
+  const pid = id ?? p.ig ?? p.igrac, hrs = p.re === '2', man = manualGk(pid);
+  if (hrs) return ` <span class="gk on" title="vratar">${GLOVE}</span>`;
+  if (!canToggle) return man ? ` <span class="gk on" title="vratar (ručno označen)">${GLOVE}</span>` : '';
+  return ` <button type="button" class="gk gkt${man ? ' on' : ''}" data-ig="${esc(pid)}" aria-pressed="${man}" title="${man ? 'Vratar (ručno označen) – klik za uklanjanje' : 'Označi kao vratara'}">${GLOVE}</button>`;
+}
 const statRows = comp => Array.isArray(comp?.statistika?.stat) ? comp.statistika.stat : [];
 const leagueTeams = l => new Set((l.utakmice || []).flatMap(m => [m._t1, m._t2]));
 const pTeams = p => (Array.isArray(p.ek) && p.ek.length ? p.ek.map(x => x.b) : [p.e]);
@@ -585,9 +601,9 @@ function playersView(comp, l, ids, s){
       <div class="sel">${scopes.map(([k, n]) => `<button type="button" class="ps" data-s="${k}" aria-pressed="${k === s.pscope}">${esc(n)}</button>`).join('')}</div>
       <input id="pq" type="search" placeholder="Traži igrača ili ekipu" value="${esc(s.pq || '')}" style="width:100%;max-width:360px;min-height:44px;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-bottom:10px">
       ${statTable(rows.slice(0, limit), cols, s, {nameLabel:'Igrač', showTeam: s.pscope !== 'klub', mine: p => pTeams(p).some(t => ids.has(t)),
-        cell: p => `${esc(pName(p))}${p.re === '2' ? ' <small title="vratar" style="color:var(--acc);font-weight:700">V</small>' : ''}${p.dr ? ` <small style="color:var(--mute)">${esc(String(p.dr).slice(0, 4))}.</small>` : ''}`})}
+        cell: p => `${esc(pName(p))}${gkMark(p, p.ig, pTeams(p).some(t => ids.has(t)))}${p.dr ? ` <small style="color:var(--mute)">${esc(String(p.dr).slice(0, 4))}.</small>` : ''}`})}
       ${rows.length > limit ? `<p class="hint">Prikazano prvih ${limit} od ${rows.length}. Suzite pretragom.</p>` : ''}
-      <p class="hint">Zbroj svih utakmica sezone prema HRS-u. Klik na naslov stupca sortira tablicu. V = vratar. Obrane vratara nisu u podacima natjecanja – za njih zbrojite utakmice.</p>
+      <p class="hint">Zbroj svih utakmica sezone prema HRS-u. Klik na naslov stupca sortira tablicu. Rukavica označava vratara; igrača svog kluba možete označiti kao vratara klikom na sivu rukavicu uz ime (pamti se u ovom pregledniku). Obrane vratara nisu u podacima natjecanja – za njih zbrojite utakmice.</p>
     </div>
     <div class="card"><h2>${esc(cfg.club)} – zbroj iz zapisnika utakmica</h2>${aggHtml(view, s)}</div>`;
 }
@@ -717,7 +733,7 @@ function matchHtml(d, myTeams){
     const pl = t.pl.filter(filt); if (!pl.length) return '<p class="empty">Nema podataka.</p>';
     const cols = pcols(pl, keys);
     return `<div class="scroll"><table class="ptab"><thead><tr><th>#</th><th class="l">Igrač</th>${cols.map(c => `<th>${esc(c[1])}</th>`).join('')}${keys === gkKeys ? '<th>%</th>' : ''}</tr></thead><tbody>
-      ${pl.map(p => `<tr><td>${esc(p.dres)}</td><td class="l">${esc(p.i || p.ime)} ${esc(p.p || p.prezime)}</td>${cols.map(c => `<td>${num(p[c[0]]) || (c[0] === 'sutd' ? '0' : '')}</td>`).join('')}${keys === gkKeys ? `<td>${pctTxt(num(p.obraned), num(p.obranep))}</td>` : ''}</tr>`).join('')}
+      ${pl.map(p => `<tr><td>${esc(p.dres)}</td><td class="l">${esc(p.i || p.ime)} ${esc(p.p || p.prezime)}${gkMark(p, p.igrac, false)}</td>${cols.map(c => `<td>${num(p[c[0]]) || (c[0] === 'sutd' ? '0' : '')}</td>`).join('')}${keys === gkKeys ? `<td>${pctTxt(num(p.obraned), num(p.obranep))}</td>` : ''}</tr>`).join('')}
       </tbody></table></div>`;
   };
   const hasGk = sast.some(p => num(p.obranep));
@@ -1026,6 +1042,10 @@ $('#main').addEventListener('click', e => {
   else if (rd) s.round = Number(rd.dataset.r);
   else if (e.target.closest('.ps')) s.pscope = e.target.closest('.ps').dataset.s;
   else if (e.target.closest('.tm')) s.tm = e.target.closest('.tm').dataset.m;
+  else if (e.target.closest('.gkt')){
+    const ig = Number(e.target.closest('.gkt').dataset.ig), gk = new Set(cfg.gk || []);
+    gk.has(ig) ? gk.delete(ig) : gk.add(ig); cfg.gk = [...gk]; save();
+  }
   else if (e.target.closest('.srt')){
     const k = e.target.closest('.srt').dataset.k, sk = s.tab === 'usporedba' ? 'tsort' : 'psort', dk = s.tab === 'usporedba' ? 'tdir' : 'pdir';
     s[dk] = s[sk] === k ? -s[dk] : (k === '_name' ? 1 : -1); s[sk] = k;
