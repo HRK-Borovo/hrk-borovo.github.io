@@ -76,6 +76,10 @@ nav.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
 .quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .quick button{min-height:36px;font-size:14px}
 .hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+.rates{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.rates label{margin:0!important;font-weight:500!important}
+.rates .hint{grid-column:1/-1;margin:0}
+.rsel{min-height:40px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
 .resets{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 .rst{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--mute);font-size:14px}
 .rst:hover{color:var(--ink)}
@@ -230,6 +234,13 @@ footer .author{margin:10px 0 0;clear:both}
       </form>
       <div class="quick" id="quick"></div>
       <p class="hint">ID je broj iz adrese natjecanja na hrs.hr. Popis se pamti u ovom pregledniku.</p>
+      <div class="rates">
+        <label for="rMatch">Utakmica uživo (otvoreni prozor)</label>
+        <select id="rMatch" class="rsel"></select>
+        <label for="rComp">Rezultati na popisu dok traje utakmica</label>
+        <select id="rComp" class="rsel"></select>
+        <p class="hint">Brže osvježavanje znači više zahtjeva prema HRS poslužitelju; najkraće je 5 s.</p>
+      </div>
       <div class="resets">
         <button type="button" id="resetGk" class="rst">Ukloni ručne oznake vratara</button>
         <button type="button" id="resetAll" class="rst">Vrati sve postavke na zadano</button>
@@ -253,7 +264,10 @@ const KNOWN = [
   {id:2034,n:'1. HRL U15 – M'},{id:2035,n:'1. HRL U17 – M'},{id:2139,n:'2. HRL U13 – M'},
   {id:2140,n:'2. HRL U11 – M'},{id:2096,n:'3. HRL Istok – M'},{id:2075,n:'Kup Hrvatske – M'}
 ];
-const DEF = {club:'Borovo', title:'HRK Borovo', comps:[2031,2033,2010]};
+const DEF = {club:'Borovo', title:'HRK Borovo', comps:[2031,2033,2010], rMatch:15, rComp:60};
+const R_MATCH = [5, 10, 15, 30, 60], R_COMP = [15, 30, 60, 120, 300];
+const rate = (k, list) => list.includes(Number(cfg[k])) ? Number(cfg[k]) : DEF[k];
+const secTxt = n => n < 60 ? `${n} s` : `${n / 60} min`;
 const LS = 'borovo-hrs-v1';
 
 let cfg = load();
@@ -771,7 +785,7 @@ function matchHtml(d, myTeams){
     ${hasGk ? `<section data-mp="obr">${T.map(t => `<h3>${esc(t.name)}</h3>${ptab(t, gkKeys, p => num(p.obranep))}`).join('')}</section>` : ''}
     <section data-mp="kro">${evRows ? `<ol class="evl">${evRows}</ol>` : '<p class="empty">Nema zabilježenih događaja.</p>'}</section>
     <section data-mp="osobe"><p><b>Suci i službene osobe:</b> ${refs.join(', ') || '–'}</p><p><b>${esc(u.n1)}:</b> ${staff(1) || '–'}</p><p><b>${esc(u.n2)}:</b> ${staff(2) || '–'}</p></section>
-    <p class="hint"><a href="https://hrs.hr/utakmica/?utakmica=${esc(u.broj)}" target="_blank" rel="noopener">Utakmica na hrs.hr ↗</a>${(d.dokumenti || []).filter(x => x && x.tip != null).map(x => ` · <a href="${esc(x.eksternilink || `${BASE}pdf/${u.broj}/${x.tip}.pdf`)}" target="_blank" rel="noopener">Zapisnik (PDF) ↗</a>`).join('')}${live ? ' · osvježava se svakih 15 s' : ''}</p>`;
+    <p class="hint"><a href="https://hrs.hr/utakmica/?utakmica=${esc(u.broj)}" target="_blank" rel="noopener">Utakmica na hrs.hr ↗</a>${(d.dokumenti || []).filter(x => x && x.tip != null).map(x => ` · <a href="${esc(x.eksternilink || `${BASE}pdf/${u.broj}/${x.tip}.pdf`)}" target="_blank" rel="noopener">Zapisnik (PDF) ↗</a>`).join('')}${live ? ` · osvježavanje <select class="rsel mdrate" aria-label="Brzina osvježavanja">${R_MATCH.map(n => `<option value="${n}"${n === rate('rMatch', R_MATCH) ? ' selected' : ''}>${secTxt(n)}</option>`).join('')}</select>` : ''}</p>`;
 }
 
 let mdTimer = null, mdBroj = null, mdTeams = new Set(), mdSig = '';
@@ -794,7 +808,7 @@ async function refreshMatch(fresh){
     const sg = sig(d);
     if (sg !== mdSig || !body.querySelector('.mh')){ mdSig = sg; body.innerHTML = matchHtml(d, mdTeams); showMt(); }
     clearInterval(mdTimer);
-    if (isLiveUt(d.ut[0])) mdTimer = setInterval(() => refreshMatch(true), 15000);
+    if (isLiveUt(d.ut[0])) mdTimer = setInterval(() => refreshMatch(true), rate('rMatch', R_MATCH) * 1000);
   } catch(err){
     body.innerHTML = `<p><b>Detalje utakmice nije moguće učitati</b> (${esc(err.message)}).</p>
       <p class="hint">Preglednik je vjerojatno odbio zahtjev prema sportinfocentar2.com (CORS) jer stranica nije otvorena s hrs.hr. Statistiku utakmice možete vidjeti izravno na HRS-u.</p>
@@ -1015,6 +1029,8 @@ function render(){
 function renderSettings(){
   $('#club').value = cfg.club;
   $('#title').value = cfg.title || DEF.title;
+  $('#rMatch').innerHTML = R_MATCH.map(n => `<option value="${n}"${n === rate('rMatch', R_MATCH) ? ' selected' : ''}>svakih ${secTxt(n)}</option>`).join('');
+  $('#rComp').innerHTML = R_COMP.map(n => `<option value="${n}"${n === rate('rComp', R_COMP) ? ' selected' : ''}>svakih ${secTxt(n)}</option>`).join('');
   const ng = (cfg.gk || []).length;
   $('#resetGk').textContent = ng ? `Ukloni ručne oznake vratara (${ng})` : 'Nema ručnih oznaka vratara';
   $('#resetGk').disabled = !ng;
@@ -1081,13 +1097,20 @@ function curIds(){
 }
 $('#main').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.match.clk')){ e.preventDefault(); e.target.click(); } });
 $('#mdClose').addEventListener('click', () => $('#md').close());
+$('#md').addEventListener('change', e => {
+  if (!e.target.classList.contains('mdrate')) return;
+  cfg.rMatch = Number(e.target.value); save();
+  clearInterval(mdTimer); mdTimer = setInterval(() => refreshMatch(true), rate('rMatch', R_MATCH) * 1000);
+});
 $('#md').addEventListener('close', () => { clearInterval(mdTimer); mdBroj = null; });
 $('#md').addEventListener('click', e => {
   if (e.target === $('#md')) { $('#md').close(); return; }
   const b = e.target.closest('[data-mt]'); if (b){ window._mt = b.dataset.mt; showMt(); }
 });
-// uživo: dok neka utakmica traje, natjecanje se osvježava svake minute
-setInterval(async () => {
+// uživo: dok neka utakmica traje, natjecanje se osvježava (brzina iz postavki)
+let compTimer = null;
+function startCompTimer(){ clearInterval(compTimer); compTimer = setInterval(liveTick, rate('rComp', R_COMP) * 1000); }
+async function liveTick(){
   for (const id of cfg.comps){
     const c = data[id]?.comp; if (!c) continue;
     if (!leagues(c).some(l => (l.utakmice || []).some(m => m.st === 1))) continue;
@@ -1097,7 +1120,8 @@ setInterval(async () => {
       if (sig(comp) !== before) render();   // iscrtava se samo ako se nešto promijenilo
     } catch(_){}
   }
-}, 60000);
+}
+startCompTimer();
 $('#openSet').addEventListener('click', () => { const el = $('#settings'), open = el.hidden; el.hidden = !open; $('#openSet').setAttribute('aria-expanded', open); if (open){ renderSettings(); el.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'start'}); } });
 $('#club').addEventListener('input', e => { cfg.club = e.target.value || DEF.club; save(); render(); });
 // reset: prvi klik naoruža gumb, drugi u roku 4 s izvrši
@@ -1112,8 +1136,11 @@ $('#resetAll').addEventListener('click', e => armed(e.currentTarget, 'Klikni pon
   cfg = structuredClone(DEF); sub = {}; view = 'pregled';
   try { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])(natjecanja|klub)=[^&]*&?/g, '$1').replace(/[?&]$/, '')); } catch(_){}
   e.currentTarget.textContent = 'Vrati sve postavke na zadano';
-  renderSettings(); render(); loadAll();
+  renderSettings(); render(); loadAll(); startCompTimer();
 }));
+$('#rMatch').addEventListener('change', e => { cfg.rMatch = Number(e.target.value); save();
+  if (mdBroj && mdTimer){ clearInterval(mdTimer); mdTimer = setInterval(() => refreshMatch(true), rate('rMatch', R_MATCH) * 1000); } });
+$('#rComp').addEventListener('change', e => { cfg.rComp = Number(e.target.value); save(); startCompTimer(); });
 $('#title').addEventListener('input', e => { cfg.title = e.target.value; save(); render(); });
 $('#compList').addEventListener('click', e => {
   const rm = e.target.closest('.rm'), up = e.target.closest('.up');
