@@ -40,6 +40,8 @@ header p{margin:6px 0 0;color:#b9c5e8}
 .hbtns button:hover{background:#1b3677}
 nav.tabs{display:flex;gap:4px;margin-top:22px;overflow-x:auto;scrollbar-width:thin}
 nav.tabs button{flex:none;min-height:46px;padding:0 18px;border:0;border-radius:12px 12px 0 0;background:transparent;color:#c9d3f0;font-weight:700}
+nav.tabs button{display:inline-flex;align-items:center;gap:6px}
+nav.tabs .tabic{width:14px;height:14px;fill:currentColor;flex:none}
 nav.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
 #status{font-size:14px;color:var(--mute);padding:10px 0}
 #status .err{color:var(--loss)}
@@ -52,7 +54,6 @@ nav.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
         <p id="sub">Tablice, rezultati, raspored i statistika iz HRS natjecanja</p>
       </div>
       <div class="hbtns">
-        <a id="fbLink" href="https://www.facebook.com/HRKBorovo" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 22v-8.2h2.8l.4-3.2h-3.2V8.5c0-.9.3-1.6 1.6-1.6h1.7V4.1c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.4H7.3v3.2h2.8V22h3.4z"/></svg>Facebook</a>
         <button id="reload" type="button">Osvježi podatke</button>
       </div>
     </div>
@@ -80,6 +81,13 @@ nav.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
 .rates label{margin:0!important;font-weight:500!important}
 .rates .hint{grid-column:1/-1;margin:0}
 .rsel{min-height:40px;font-size:16px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.fbgrid.wide{display:grid;grid-template-columns:500px minmax(0,1fr);gap:18px;align-items:start}
+.fbgrid.wide .fbwrap{align-items:flex-start}
+.fbgrid.wide .fbwrap .hint{max-width:500px}
+.fbwrap{display:flex;flex-direction:column;align-items:center;gap:8px}
+.fbwrap iframe{max-width:100%;background:var(--panel);border-radius:12px}
+.fbgate{max-width:640px}
+.linkbtn{border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
 .resets{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
 .rst{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--mute);font-size:14px}
 .rst:hover{color:var(--ink)}
@@ -265,6 +273,7 @@ const KNOWN = [
   {id:2140,n:'2. HRL U11 – M'},{id:2096,n:'3. HRL Istok – M'},{id:2075,n:'Kup Hrvatske – M'}
 ];
 const DEF = {club:'Borovo', title:'HRK Borovo', comps:[2031,2033,2010], rMatch:15, rComp:60};
+const FB_PAGE = 'https://www.facebook.com/HRKBorovo';
 const R_MATCH = [5, 10, 15, 30, 60], R_COMP = [15, 30, 60, 120, 300];
 const rate = (k, list) => list.includes(Number(cfg[k])) ? Number(cfg[k]) : DEF[k];
 const secTxt = n => n < 60 ? `${n} s` : `${n / 60} min`;
@@ -857,8 +866,8 @@ function aggHtml(id, s){
 /* ---------- prikaz: pogledi ---------- */
 
 function renderTabs(){
-  const tabs = [{k:'pregled', n:'Pregled'}, ...cfg.comps.map(id => ({k: String(id), n: compName(id)}))];
-  $('#tabs').innerHTML = tabs.map(t => `<button role="tab" type="button" data-k="${esc(t.k)}" aria-selected="${t.k === view}">${esc(t.n)}</button>`).join('');
+  const tabs = [{k:'pregled', n:'Pregled'}, ...cfg.comps.map(id => ({k: String(id), n: compName(id)})), {k:'fb', n:'Facebook', ic:'<svg class="tabic" viewBox="3 4 18 18" aria-hidden="true"><path d="M13.5 22v-8.2h2.8l.4-3.2h-3.2V8.5c0-.9.3-1.6 1.6-1.6h1.7V4.1c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.4H7.3v3.2h2.8V22h3.4z"/></svg>'}];
+  $('#tabs').innerHTML = tabs.map(t => `<button role="tab" type="button" data-k="${esc(t.k)}" aria-selected="${t.k === view}">${t.ic || ''}${esc(t.n)}</button>`).join('');
 }
 // potpis podataka za usporedbu (bez polja koja stranica sama dodaje, npr. _ven)
 const sig = o => JSON.stringify(o, (k, v) => k[0] === '_' ? undefined : v);
@@ -1023,7 +1032,38 @@ function render(){
   const cid = clubLogoId();
   if (cid && cid !== window._cid){ window._cid = cid; const src = `${LOGO}${cid}.png`; const im = $('#clubLogo'); im.hidden = false; im.src = src; $('#fav').href = src; }
   renderTabs();
+  if (view === 'fb'){   // ne učitavati Facebook iznova pri osvježavanju – mijenja se samo desni stupac
+    const keep = cfg.fbOk ? $('#fbFrame') : $('#fbLoad'), sd = $('.fbside');
+    if (keep && sd) sd.outerHTML = fbSide(); else $('#main').innerHTML = renderFb();
+    return;
+  }
   $('#main').innerHTML = view === 'pregled' ? renderOverview() : renderComp(Number(view));
+}
+// desni stupac uz Facebook objave: sljedeće utakmice i zadnji rezultati
+function fbSide(){
+    const all = [];
+    for (const id of cfg.comps){ const c = data[id]?.comp; if (!c) continue;
+      for (const l of myLeagues(c)){ const ids = myIds(l); for (const m of l.utakmice || []) if (ids.has(m._t1) || ids.has(m._t2)) all.push({m, id, ids}); } }
+    const tag = x => `<div style="font-size:12px;font-weight:700;color:var(--acc);margin-top:8px">${esc(compName(x.id))}</div>`;
+    const up = all.filter(x => !done(x.m) && isFuture(x.m)).sort((a, b) => (parseDate(a.m.pc).dt || Infinity) - (parseDate(b.m.pc).dt || Infinity)).slice(0, 4);
+    const last = all.filter(x => done(x.m)).sort((a, b) => (parseDate(b.m.pc).dt || 0) - (parseDate(a.m.pc).dt || 0)).slice(0, 5);
+    return `<div class="fbside">
+      <div class="card next"><h2>Sljedeće utakmice</h2>${up.length ? up.map(x => tag(x) + matchRow(x.m, x.ids)).join('') : '<p class="empty" style="color:#b9c5e8">Nema zakazanih utakmica.</p>'}</div>
+      <div class="card"><h2>Zadnji rezultati</h2>${last.length ? last.map(x => tag(x) + matchRow(x.m, x.ids)).join('') : '<p class="empty">Još nema odigranih utakmica.</p>'}</div></div>`;
+  }
+// Facebook objave: službeni Page Plugin (iframe), učitava se tek na klik zbog privatnosti/kolačića
+function renderFb(){
+  const head = `<div class="leaguehead"><h2>Objave s Facebooka</h2><a href="${FB_PAGE}" target="_blank" rel="noopener">Otvori na Facebooku ↗</a></div>`;
+  const full = $('#main').clientWidth || 500, wide = full >= 900;
+  if (!cfg.fbOk) return `${head}<div class="fbgrid${wide ? ' wide' : ''}"><div class="card fbgate">
+      <p>Objave se prikazuju izravno s Facebook stranice ${esc((cfg.title || DEF.title))}.</p>
+      <p class="hint">Klikom se stranica spaja na Facebook, koji pritom može postaviti svoje kolačiće. Izbor se pamti u ovom pregledniku.</p>
+      <button type="button" id="fbLoad" class="dbtn">Prikaži objave s Facebooka</button></div>${wide ? fbSide() : ''}</div>`;
+  const w = Math.max(280, Math.min(500, full - 4));
+  const src = `https://www.facebook.com/plugins/page.php?href=${encodeURIComponent(FB_PAGE)}&tabs=timeline&width=${w}&height=900&small_header=false&adapt_container_width=true&hide_cover=false&show_facepile=false&locale=hr_HR`;
+  const side = wide ? fbSide() : '';
+  return `${head}<div class="fbgrid${wide ? ' wide' : ''}"><div class="fbwrap"><iframe id="fbFrame" title="Facebook objave" src="${esc(src)}" width="${w}" height="900" style="border:none;overflow:hidden" scrolling="no" frameborder="0" allowfullscreen="true" allow="clipboard-write; encrypted-media; picture-in-picture; web-share"></iframe>
+    <p class="hint">Ne vidite objave? Blokator oglasa ili zaštita od praćenja u pregledniku mogu blokirati Facebook. <a href="${FB_PAGE}" target="_blank" rel="noopener">Otvorite stranicu na Facebooku ↗</a> · <button type="button" id="fbOff" class="linkbtn">Ne prikazuj više</button></p></div>${side}</div>`;
 }
 
 function renderSettings(){
@@ -1041,7 +1081,7 @@ function renderSettings(){
 }
 
 /* ---------- događaji ---------- */
-$('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; view = b.dataset.k; try{ location.hash = view === 'pregled' ? '' : 'n' + view; }catch(_){} render(); });
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; view = b.dataset.k; try{ location.hash = view === 'pregled' ? '' : view === 'fb' ? 'fb' : 'n' + view; }catch(_){} render(); });
 $('#main').addEventListener('click', e => {
   if (e.target.id === 'copyDiag'){
     const b = e.target, ta = $('#diagPre');
@@ -1064,6 +1104,8 @@ $('#main').addEventListener('click', e => {
   }
   if (e.target.id === 'aggBtn'){ const id = Number(view), d = data[id], s = sub[id]; const l = leagues(d.comp)[s.league] || leagues(d.comp)[0]; aggregateMatches(id, l, myIds(l)); return; }
   const mr = e.target.closest('.match.clk'); if (mr){ openMatch(Number(mr.dataset.m), new Set([...curIds()])); return; }
+  if (e.target.id === 'fbLoad'){ cfg.fbOk = true; save(); $('#main').innerHTML = renderFb(); return; }
+  if (e.target.id === 'fbOff'){ cfg.fbOk = false; save(); $('#main').innerHTML = renderFb(); return; }
   const go = e.target.closest('.go'); if (go){ view = go.dataset.k; render(); scrollTo(0, 0); return; }
   const s = sub[view]; if (!s) return;
   const st = e.target.closest('.st'), lg = e.target.closest('.lg'), rd = e.target.closest('.rd');
@@ -1159,9 +1201,9 @@ async function addComp(id){
 }
 $('#addForm').addEventListener('submit', e => { e.preventDefault(); const v = $('#newId').value, m = v.match(/natjecanje=(\d+)/) || v.match(/(\d+)/); $('#newId').value = ''; if (m) addComp(Number(m[1])); });
 $('#quick').addEventListener('click', e => { const b = e.target.closest('.qa'); if (b) addComp(Number(b.dataset.id)); });
-addEventListener('hashchange', () => { const h = location.hash.replace('#n', ''); view = cfg.comps.includes(Number(h)) ? h : 'pregled'; render(); });
+addEventListener('hashchange', () => { const h = location.hash.replace('#n', ''); view = location.hash === '#fb' ? 'fb' : cfg.comps.includes(Number(h)) ? h : 'pregled'; render(); });
 
-{ const h = location.hash.replace('#n', ''); if (cfg.comps.includes(Number(h))) view = h; }
+{ const h = location.hash.replace('#n', ''); if (location.hash === '#fb') view = 'fb'; else if (cfg.comps.includes(Number(h))) view = h; }
 render();
 loadAll();
 }
