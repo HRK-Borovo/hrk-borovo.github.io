@@ -13,7 +13,7 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0}
-.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.wrap{max-width:var(--maxw,1240px);margin:0 auto;padding:0 16px}
 .scroll{overflow-x:auto}
 button,input{font:inherit}
 button{cursor:pointer}
@@ -243,6 +243,8 @@ footer .author{margin:10px 0 0;clear:both}
       <div class="quick" id="quick"></div>
       <p class="hint">ID je broj iz adrese natjecanja na hrs.hr. Popis se pamti u ovom pregledniku.</p>
       <div class="rates">
+        <label for="pWidth">Širina stranice</label>
+        <select id="pWidth" class="rsel"></select>
         <label for="rMatch">Utakmica uživo (otvoreni prozor)</label>
         <select id="rMatch" class="rsel"></select>
         <label for="rComp">Rezultati na popisu dok traje utakmica</label>
@@ -274,6 +276,8 @@ const KNOWN = [
 ];
 const DEF = {club:'Borovo', title:'HRK Borovo', comps:[2031,2033,2010], rMatch:15, rComp:60};
 const FB_PAGE = 'https://www.facebook.com/HRKBorovo';
+const WIDTHS = [['normal','Uobičajena (1240 px)','1240px'], ['wide','Šira (1600 px)','1600px'], ['full','Cijeli ekran','100%']];
+const applyWidth = () => { const w = WIDTHS.find(x => x[0] === cfg.width) || WIDTHS[0]; document.documentElement.style.setProperty('--maxw', w[2]); };
 const R_MATCH = [5, 10, 15, 30, 60], R_COMP = [15, 30, 60, 120, 300];
 const rate = (k, list) => list.includes(Number(cfg[k])) ? Number(cfg[k]) : DEF[k];
 const secTxt = n => n < 60 ? `${n} s` : `${n / 60} min`;
@@ -1025,6 +1029,7 @@ function renderComp(id){
 }
 
 function render(){
+  applyWidth();
   const title = (cfg.title || '').trim() || DEF.title;
   $('#ttl').textContent = title;
   document.title = `${title} – HRS natjecanja`;
@@ -1069,6 +1074,7 @@ function renderFb(){
 function renderSettings(){
   $('#club').value = cfg.club;
   $('#title').value = cfg.title || DEF.title;
+  $('#pWidth').innerHTML = WIDTHS.map(([k, n]) => `<option value="${k}"${k === (cfg.width || 'normal') ? ' selected' : ''}>${n}</option>`).join('');
   $('#rMatch').innerHTML = R_MATCH.map(n => `<option value="${n}"${n === rate('rMatch', R_MATCH) ? ' selected' : ''}>svakih ${secTxt(n)}</option>`).join('');
   $('#rComp').innerHTML = R_COMP.map(n => `<option value="${n}"${n === rate('rComp', R_COMP) ? ' selected' : ''}>svakih ${secTxt(n)}</option>`).join('');
   const ng = (cfg.gk || []).length;
@@ -1182,6 +1188,7 @@ $('#resetAll').addEventListener('click', e => armed(e.currentTarget, 'Klikni pon
 }));
 $('#rMatch').addEventListener('change', e => { cfg.rMatch = Number(e.target.value); save();
   if (mdBroj && mdTimer){ clearInterval(mdTimer); mdTimer = setInterval(() => refreshMatch(true), rate('rMatch', R_MATCH) * 1000); } });
+$('#pWidth').addEventListener('change', e => { cfg.width = e.target.value; save(); render(); });
 $('#rComp').addEventListener('change', e => { cfg.rComp = Number(e.target.value); save(); startCompTimer(); });
 $('#title').addEventListener('input', e => { cfg.title = e.target.value; save(); render(); });
 $('#compList').addEventListener('click', e => {
