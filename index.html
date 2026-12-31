@@ -5,7 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HRK Borovo – HRS natjecanja</title>
 <link rel="icon" id="fav" type="image/png" href="https://www.sportinfocentar2.com/coman/logo/1389.png">
-<link rel="apple-touch-icon" href="https://www.sportinfocentar2.com/coman/logo/1389.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="description" content="Tablice, rezultati, raspored i statistika HRK Borovo iz natjecanja HRS-a.">
+<meta property="og:title" content="HRK Borovo – HRS natjecanja">
+<meta property="og:description" content="Tablice, rezultati, raspored i statistika HRK Borovo iz natjecanja HRS-a.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hrk-borovo.github.io/">
+<meta property="og:image" content="https://hrk-borovo.github.io/icons/icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1f4b">
+<meta name="apple-mobile-web-app-title" content="HRK Borovo">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;900&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -38,6 +47,11 @@ header p{margin:6px 0 0;color:#b9c5e8}
 .hbtns{display:flex;gap:8px;flex-wrap:wrap}
 .hbtns button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #33497f;background:#13295e;color:#fff}
 .hbtns button:hover{background:#1b3677}
+#install:not([hidden]){display:inline-flex;align-items:center;gap:8px}
+#install svg{width:18px;height:18px;fill:currentColor}
+#iosTip{width:min(420px,92vw);border:0;border-radius:18px;padding:20px;background:var(--panel);color:var(--ink)}
+#iosTip::backdrop{background:rgba(5,10,30,.6)}
+#iosTip ol{padding-left:1.3em}
 nav.tabs{display:flex;gap:4px;margin-top:22px;overflow-x:auto;scrollbar-width:thin}
 nav.tabs button{flex:none;min-height:46px;padding:0 18px;border:0;border-radius:12px 12px 0 0;background:transparent;color:#c9d3f0;font-weight:700}
 nav.tabs button{display:inline-flex;align-items:center;gap:6px}
@@ -54,6 +68,7 @@ nav.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
         <p id="sub">Tablice, rezultati, raspored i statistika iz HRS natjecanja</p>
       </div>
       <div class="hbtns">
+        <button id="install" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v9.2l3.3-3.3 1.4 1.4L12 16l-5.7-5.7 1.4-1.4L11 12.2zM5 18h14v2H5z"/></svg>Instaliraj</button>
         <button id="reload" type="button">Osvježi podatke</button>
       </div>
     </div>
@@ -222,6 +237,17 @@ footer .author{margin:10px 0 0;clear:both}
 .ev.ev1 .et small{color:var(--acc)}
 .crd{display:inline-block;width:10px;height:14px;border-radius:2px;margin-right:6px;vertical-align:-2px}.crd.y{background:#f5c400}.crd.r{background:#d7192b}.crd.b{background:#1f5fd1}
 </style>
+<style>
+.hint a{color:var(--acc)}
+@media(max-width:600px){
+.cmp{grid-template-columns:3.6em minmax(0,1fr) 6.4em minmax(0,1fr) 3.6em;gap:6px}.cmp span{white-space:nowrap}
+.mh{gap:8px;align-items:start}.mh .mt,.mh .mt.r{text-align:center;font-size:15px}.mh .mt .team{flex-direction:column;gap:4px}.msc{font-size:32px}
+.lgs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.lgs button{flex:none}.lgs button.mine{order:-1}
+}
+</style>
+<dialog id="iosTip" aria-labelledby="iosT"><h2 id="iosT">Instalacija na iPhone ili iPad</h2>
+<ol><li>Dodirnite <b>Dijeli</b> (kvadrat sa strelicom prema gore). Ako ga ne vidite, prvo otvorite izbornik preglednika.</li><li>Odaberite <b>Dodaj na početni zaslon</b>.</li><li>Potvrdite s <b>Dodaj</b>.</li></ol>
+<form method="dialog"><button class="dbtn">U redu</button></form></dialog>
 <dialog id="md" aria-label="Statistika utakmice"><div class="mdin"><button type="button" class="mdx" id="mdClose" aria-label="Zatvori">×</button><div id="mdBody"></div></div></dialog>
 
 <section id="settings" hidden>
@@ -267,7 +293,9 @@ footer .author{margin:10px 0 0;clear:both}
 
 <script>
 {
-const BASE = new URLSearchParams(location.search).get('izvor') || 'https://www.sportinfocentar2.com/coman/';
+// ?izvor= služi samo za lokalno testiranje: s te se adrese učitavaju skripte, pa na javnoj stranici ne smije vrijediti
+const LOCAL = location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+const BASE = (LOCAL && new URLSearchParams(location.search).get('izvor')) || 'https://www.sportinfocentar2.com/coman/';
 const LOGO = BASE + 'logo/';
 const KNOWN = [
   {id:2031,n:'1. HRL U11 – M'},{id:2033,n:'1. HRL U13 – M'},{id:2010,n:'2. HRL Istok – M'},
@@ -318,20 +346,31 @@ function loadScript(id){
   });
 }
 
+let lastLoad = 0, cachedAt = {};      // cachedAt: id natjecanja -> vrijeme spremljene kopije (kad nema veze)
+const whenTxt = ms => new Date(ms).toLocaleString('hr-HR', {dateStyle:'medium', timeStyle:'short'});
+function showOffline(){
+  const old = cfg.comps.map(id => cachedAt[id]).filter(Boolean);
+  if (old.length) $('#status').innerHTML = `<span class="err">HRS trenutno nije dostupan. Prikazani su spremljeni podaci od ${esc(whenTxt(Math.min(...old)))}.</span>`;
+}
+function setStatus(errs = []){
+  $('#status').innerHTML = `Ažurirano ${esc(whenTxt(Date.now()))}` + (errs.length ? ` · <span class="err">Nije osvježeno: ${errs.map(id => esc(compName(id))).join(', ')}</span>` : '');
+  if (!errs.length) showOffline();
+}
+const loadedAt = {};                 // id natjecanja -> vrijeme zadnjeg dohvata
+let loading = false;
+async function getComp(id){ delete cachedAt[id]; loadedAt[id] = Date.now(); return loadScript(id); }
 async function loadAll(){
-  $('#status').textContent = 'Učitavanje podataka s HRS-a…';
-  data = {};
-  let i = 0;
-  for (const id of cfg.comps){
-    i++;
-    $('#status').textContent = `Učitavanje natjecanja ${i}/${cfg.comps.length} (ID ${id})…`;
-    try { data[id] = {comp: await loadScript(id)}; }
-    catch(e){ data[id] = {err: e.message}; }
+  if (loading) return;
+  loading = true; lastLoad = Date.now();
+  const errs = [], ids = [...cfg.comps];
+  for (const [i, id] of ids.entries()){
+    $('#status').textContent = `Učitavanje natjecanja ${i + 1}/${ids.length}…`;
+    try { data[id] = {comp: await getComp(id)}; }
+    catch(e){ errs.push(id); if (!data[id]?.comp) data[id] = {err: e.message}; }   // stari podaci ostaju prikazani
   }
-  const errs = cfg.comps.filter(id => data[id].err);
-  const t = new Date().toLocaleString('hr-HR', {dateStyle:'medium', timeStyle:'short'});
-  $('#status').innerHTML = `Ažurirano ${esc(t)}` + (errs.length ? ` · <span class="err">Greška za ID ${errs.map(esc).join(', ')}</span>` : '');
-  render();
+  await new Promise(r => setTimeout(r));   // pričekaj poruke service workera
+  loading = false;
+  setStatus(errs); render();
 }
 
 /* ---------- obrada podataka ---------- */
@@ -705,10 +744,11 @@ async function fetchMatch(broj, fresh){
   if (!fresh && matchCache.has(broj)) return matchCache.get(broj);
   const r = await fetch(`${BASE}utakmice/${broj}.js?${Date.now()}`, {cache: 'no-store'});
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const at = Number(r.headers.get('x-cached-at')) || 0;   // spremljena kopija iz service workera
   const t = await r.text(), s0 = t.indexOf('{'), e0 = t.lastIndexOf('}');
   const d = looseJson(t.slice(s0, e0 + 1));
   if (!Array.isArray(d.ut) || !d.ut.length) throw new Error('neočekivan format');
-  matchCache.set(broj, d);
+  if (at) d._at = at; else matchCache.set(broj, d);
   return d;
 }
 
@@ -815,16 +855,20 @@ async function openMatch(broj, teams){
 }
 async function refreshMatch(fresh){
   const body = $('#mdBody'), broj = mdBroj;
+  if (fresh && document.hidden) return;
   try {
     const d = await fetchMatch(broj, fresh);
     if (broj !== mdBroj) return;
     const sg = sig(d);
     if (sg !== mdSig || !body.querySelector('.mh')){ mdSig = sg; body.innerHTML = matchHtml(d, mdTeams); showMt(); }
-    clearInterval(mdTimer);
+    body.querySelector('.offl')?.remove();
+    if (d._at) body.insertAdjacentHTML('afterbegin', `<p class="hint offl">HRS trenutno nije dostupan. Prikazana je spremljena kopija od ${esc(whenTxt(d._at))}.</p>`);
+    clearInterval(mdTimer); mdTimer = null;
     if (isLiveUt(d.ut[0])) mdTimer = setInterval(() => refreshMatch(true), rate('rMatch', R_MATCH) * 1000);
   } catch(err){
+    if (broj !== mdBroj || (fresh && body.querySelector('.mh'))) return;   // zadrži prikazano, tajmer pokušava dalje
     body.innerHTML = `<p><b>Detalje utakmice nije moguće učitati</b> (${esc(err.message)}).</p>
-      <p class="hint">Preglednik je vjerojatno odbio zahtjev prema sportinfocentar2.com (CORS) jer stranica nije otvorena s hrs.hr. Statistiku utakmice možete vidjeti izravno na HRS-u.</p>
+      <p class="hint">${navigator.onLine === false ? 'Nema internetske veze, a ova utakmica još nije spremljena na uređaju.' : 'Poslužitelj HRS podataka trenutno ne odgovara. Statistiku utakmice možete vidjeti izravno na HRS-u.'}</p>
       <p><a href="https://hrs.hr/utakmica/?utakmica=${esc(broj)}" target="_blank" rel="noopener">Otvori utakmicu na hrs.hr ↗</a></p>`;
   }
 }
@@ -1112,7 +1156,7 @@ $('#main').addEventListener('click', e => {
   const mr = e.target.closest('.match.clk'); if (mr){ openMatch(Number(mr.dataset.m), new Set([...curIds()])); return; }
   if (e.target.id === 'fbLoad'){ cfg.fbOk = true; save(); $('#main').innerHTML = renderFb(); return; }
   if (e.target.id === 'fbOff'){ cfg.fbOk = false; save(); $('#main').innerHTML = renderFb(); return; }
-  const go = e.target.closest('.go'); if (go){ view = go.dataset.k; render(); scrollTo(0, 0); return; }
+  const go = e.target.closest('.go'); if (go){ view = go.dataset.k; try{ location.hash = 'n' + view; }catch(_){} render(); scrollTo(0, 0); return; }
   const s = sub[view]; if (!s) return;
   const st = e.target.closest('.st'), lg = e.target.closest('.lg'), rd = e.target.closest('.rd');
   if (st) s.tab = st.dataset.t;
@@ -1150,7 +1194,7 @@ $('#md').addEventListener('change', e => {
   cfg.rMatch = Number(e.target.value); save();
   clearInterval(mdTimer); mdTimer = setInterval(() => refreshMatch(true), rate('rMatch', R_MATCH) * 1000);
 });
-$('#md').addEventListener('close', () => { clearInterval(mdTimer); mdBroj = null; });
+$('#md').addEventListener('close', () => { clearInterval(mdTimer); mdTimer = null; mdBroj = null; });
 $('#md').addEventListener('click', e => {
   if (e.target === $('#md')) { $('#md').close(); return; }
   const b = e.target.closest('[data-mt]'); if (b){ window._mt = b.dataset.mt; showMt(); }
@@ -1158,16 +1202,29 @@ $('#md').addEventListener('click', e => {
 // uživo: dok neka utakmica traje, natjecanje se osvježava (brzina iz postavki)
 let compTimer = null;
 function startCompTimer(){ clearInterval(compTimer); compTimer = setInterval(liveTick, rate('rComp', R_COMP) * 1000); }
+// utakmica je danas na rasporedu, a još nije završena: provjeravaj rjeđe, da se primijeti početak
+const dueToday = m => { if (done(m)) return false; const {dt, noTime} = parseDate(m.pc);
+  return !!dt && dt.toDateString() === new Date().toDateString() && (noTime ? new Date().getHours() >= 8 : dt - Date.now() < 600000); };
+let ticking = false;
 async function liveTick(){
-  for (const id of cfg.comps){
-    const c = data[id]?.comp; if (!c) continue;
-    if (!leagues(c).some(l => (l.utakmice || []).some(m => m.st === 1))) continue;
-    try {
-      const before = sig(c), comp = await loadScript(id);
-      data[id] = {comp};
-      if (sig(comp) !== before) render();   // iscrtava se samo ako se nešto promijenilo
-    } catch(_){}
-  }
+  if (ticking || loading || document.hidden) return;   // u pozadini ne troši podatkovni promet
+  ticking = true;
+  try {
+    for (const id of [...cfg.comps]){
+      const c = data[id]?.comp; if (!c) continue;
+      const live = leagues(c).some(l => l.utakmice.some(m => m.st === 1));
+      const due = myLeagues(c).some(l => { const ids = myIds(l); return l.utakmice.some(m => (ids.has(m._t1) || ids.has(m._t2)) && dueToday(m)); });
+      if (!live && !(due && Date.now() - (loadedAt[id] || 0) >= 300000)) continue;
+      try {
+        const before = sig(c), comp = await getComp(id);
+        if (!cfg.comps.includes(id)) continue;
+        data[id] = {comp};
+        if (sig(comp) !== before) render();   // iscrtava se samo ako se nešto promijenilo
+        await new Promise(r => setTimeout(r));
+        setStatus();
+      } catch(_){}
+    }
+  } finally { ticking = false; }
 }
 startCompTimer();
 $('#openSet').addEventListener('click', () => { const el = $('#settings'), open = el.hidden; el.hidden = !open; $('#openSet').setAttribute('aria-expanded', open); if (open){ renderSettings(); el.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'start'}); } });
@@ -1181,7 +1238,7 @@ function armed(btn, label, action){
 $('#resetGk').addEventListener('click', e => armed(e.currentTarget, 'Klikni ponovo za potvrdu', () => { cfg.gk = []; save(); renderSettings(); render(); }));
 $('#resetAll').addEventListener('click', e => armed(e.currentTarget, 'Klikni ponovo – vraća natjecanja, nazive i oznake', () => {
   try { localStorage.removeItem(LS); } catch(_){}
-  cfg = structuredClone(DEF); sub = {}; view = 'pregled';
+  cfg = structuredClone(DEF); sub = {}; data = {}; view = 'pregled';
   try { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])(natjecanja|klub)=[^&]*&?/g, '$1').replace(/[?&]$/, '')); } catch(_){}
   e.currentTarget.textContent = 'Vrati sve postavke na zadano';
   renderSettings(); render(); loadAll(); startCompTimer();
@@ -1211,6 +1268,34 @@ $('#quick').addEventListener('click', e => { const b = e.target.closest('.qa'); 
 addEventListener('hashchange', () => { const h = location.hash.replace('#n', ''); view = location.hash === '#fb' ? 'fb' : cfg.comps.includes(Number(h)) ? h : 'pregled'; render(); });
 
 { const h = location.hash.replace('#n', ''); if (location.hash === '#fb') view = 'fb'; else if (cfg.comps.includes(Number(h))) view = h; }
+/* ---------- aplikacija (PWA) ---------- */
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installEvt = null;
+const showInstall = () => { $('#install').hidden = installed() || !(installEvt || (isIos && !LOCAL)); };
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; showInstall(); });
+addEventListener('appinstalled', () => { installEvt = null; $('#install').hidden = true; });
+$('#install').addEventListener('click', async () => {
+  if (!installEvt){ $('#iosTip').showModal(); return; }
+  const ev = installEvt; installEvt = null;      // isti se događaj može upotrijebiti samo jednom
+  $('#install').hidden = true;
+  try { await ev.prompt(); } catch(_){}
+});
+showInstall();
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+  navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => {
+    const m = e.data?.type === 'cached' && /natjecanje(\d+)\.js$/.exec(e.data.path);
+    if (m) cachedAt[m[1]] = e.data.at;
+  });
+}
+// instalirana aplikacija često ostane otvorena u pozadini: pri povratku osvježi podatke starije od 5 min
+document.addEventListener('visibilitychange', () => { 
+  if (document.hidden) return;
+  if (lastLoad && Date.now() - lastLoad > 300000) loadAll(); else liveTick();
+  if (mdBroj && mdTimer) refreshMatch(true);
+});
+
 render();
 loadAll();
 }
