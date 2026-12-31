@@ -1,7 +1,7 @@
 /* HRK Borovo – service worker
    Stranica i HRS podaci: uvijek prvo mreža, spremljena kopija samo kad nema veze (ili je prespora).
    Grbovi i fontovi: prvo spremljena kopija. Facebook i ostalo se ne dira. */
-const V = 'v4';
+const V = 'v5';
 const SHELL = `borovo-shell-${V}`, DATA = `borovo-data-${V}`, STATIC = `borovo-static-${V}`;
 const HRS = 'https://www.sportinfocentar2.com';
 const SHELL_FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
